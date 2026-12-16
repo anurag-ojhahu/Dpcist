@@ -29,7 +29,7 @@ async function openDatabase(dataDir){
   if(type!=='mysql')throw Error('DPCIST_DB must be sqlite or mysql');
   const url=process.env.MYSQL_URL; let connection;
   if(url){const parsed=new URL(url);if(!['mysql:','mysqls:'].includes(parsed.protocol))throw Error('MYSQL_URL must use mysql:// or mysqls://');connection={host:parsed.hostname,port:Number(parsed.port||3306),user:decodeURIComponent(parsed.username),password:decodeURIComponent(parsed.password),database:decodeURIComponent(parsed.pathname.slice(1)),...(parsed.protocol==='mysqls:'?{ssl:{minVersion:'TLSv1.2'}}:{})};}
-  else {const {DB_HOST,DB_PORT,DB_USER,DB_PASSWORD,DB_NAME}=process.env;if(!DB_HOST||!DB_USER||!DB_PASSWORD||!DB_NAME)throw Error('Configure the managed MySQL DB_HOST, DB_USER, DB_PASSWORD and DB_NAME privately.');connection={host:DB_HOST,port:Number(DB_PORT||3306),user:DB_USER,password:DB_PASSWORD,database:DB_NAME,...(process.env.DB_SSL==='1'?{ssl:{minVersion:'TLSv1.2'}}:{})};}
+  else {const {DB_HOST,DB_PORT,DB_USER,DB_PASSWORD,DB_NAME}=process.env;if(!DB_HOST||!DB_USER||!DB_PASSWORD||!DB_NAME)throw Error('Configure the managed MySQL DB_HOST, DB_USER, DB_PASSWORD and DB_NAME privately.');connection={host:DB_HOST,port:Number(DB_PORT||3306),user:DB_USER,password:DB_PASSWORD,database:DB_NAME,allowPublicKeyRetrieval:true,...(process.env.DB_SSL==='1'?{ssl:{minVersion:'TLSv1.2'}}:{})};}
   if(!Number.isInteger(connection.port)||connection.port<1||connection.port>65535)throw Error('Invalid MySQL port');
   const mysql=require('mysql2/promise');const pool=mysql.createPool({...connection,dateStrings:true,connectionLimit:5,charset:'utf8mb4'});
   try{for(const sql of mysqlSchema)await pool.execute(sql)}catch(error){await pool.end();throw error}
