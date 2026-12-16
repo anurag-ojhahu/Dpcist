@@ -146,6 +146,7 @@ async function handle(req, res) {
     if (pathname === '/api/hero-card') {const images=await cardImages();return json(res,200,{image:images[0]||null,images});}
     if (pathname === '/api/about-hero') return json(res,200,{images:await aboutImages()});
     if (pathname === '/api/gurukul-hero') return json(res,200,{images:await gurukulImages()});
+    if (pathname === '/api/testimonials') {const rows=await db.prepare('SELECT key,value FROM site_settings WHERE key LIKE ? ORDER BY key DESC').all('testimonial:%');return json(res,200,rows.map(row=>{try{return {...JSON.parse(row.value),id:row.key.slice(12)}}catch{return null}}).filter(Boolean));}
     if (pathname === '/api/site-settings') { const row=await db.prepare("SELECT value FROM site_settings WHERE key='site_settings'").get(); return json(res,200,row ? JSON.parse(row.value) : {}); }
     if (pathname === '/api/page-content') { const page=new URL(req.url,'http://localhost').searchParams.get('page'); if(!/^(home|about|gurukul|updates|gallery|involved|contact)$/.test(page||'')) return json(res,400,{error:'Invalid page'}); const row=await db.prepare("SELECT value FROM site_settings WHERE key=?").get('page_content:'+page); return json(res,200,row?JSON.parse(row.value):{text:{},images:{}}); }
     if (pathname === '/api/me') { const user = await currentUser(req); return user ? json(res, 200, user) : json(res, 401, {error:'Please sign in'}); }
@@ -168,6 +169,8 @@ async function handle(req, res) {
   if (!sameOrigin(req)) return json(res, 403, {error:'Invalid request origin'});
   if (req.method === 'DELETE') {
     const user = await currentUser(req); if (!user) return json(res, 401, {error:'Please sign in'});
+    const testimonialDelete=/^\/api\/testimonials\/([a-f0-9]{40})$/.exec(pathname);
+    if(testimonialDelete){const result=await db.prepare('DELETE FROM site_settings WHERE key=?').run('testimonial:'+testimonialDelete[1]);return result.changes?json(res,200,{ok:true}):json(res,404,{error:'Testimonial not found.'});}
     if (pathname === '/api/hero-card') { await db.prepare("DELETE FROM site_settings WHERE key='hero_card_image'").run(); return json(res, 200, {ok:true}); }
     const match = /^\/api\/(posts|messages|users|hero)\/(\d+)$/.exec(pathname);
     if (!match) return json(res, 404, {error:'Not found'});
@@ -202,6 +205,26 @@ async function handle(req, res) {
     return json(res, 201, {ok:true});
   }
   const user = await currentUser(req); if (!user) return json(res, 401, {error:'Please sign in'});
+  if(pathname==='/api/testimonials'){
+    const name=text(b.name),role=text(b.role),quote=text(b.quote);
+    if(!name||name.length>100||role.length>150||!quote||quote.length>1500)fail('Enter a name and testimonial (up to 1,500 characters).');
+    const image=b.image?await saveImage(b.image):null;
+    const id=Date.now().toString(16).padStart(12,'0')+crypto.randomBytes(14).toString('hex');
+    await insertWithImage(image,()=>db.prepare('INSERT INTO site_settings(key,value) VALUES(?,?)').run('testimonial:'+id,JSON.stringify({name,role,quote,image})));
+    return json(res,201,{ok:true,id});
+  }
+  const testimonialEdit=/^\/api\/testimonials\/([a-f0-9]{40})\/edit$/.exec(pathname);
+  if(testimonialEdit){
+    const name=text(b.name),role=text(b.role),quote=text(b.quote);
+    if(!name||name.length>100||role.length>150||!quote||quote.length>1500)fail('Enter a name and testimonial (up to 1,500 characters).');
+    if(b.removeImage!==undefined&&typeof b.removeImage!=='boolean')fail('Invalid photo option.');
+    if(b.removeImage&&b.image)fail('Choose either a replacement photo or remove the photo.');
+    const key='testimonial:'+testimonialEdit[1],row=await db.prepare('SELECT value FROM site_settings WHERE key=?').get(key);
+    if(!row)return json(res,404,{error:'Testimonial not found.'});
+    const old=JSON.parse(row.value),newImage=b.image?await saveImage(b.image):null,image=b.removeImage?null:(newImage||old.image||null);
+    await insertWithImage(newImage,()=>db.prepare('UPDATE site_settings SET value=? WHERE key=?').run(JSON.stringify({name,role,quote,image}),key));
+    return json(res,200,{ok:true});
+  }
   if (pathname === '/api/page-image/remove') {
     if (!/^(home|about|gurukul|updates|gallery|involved|contact)$/.test(b.page||'') || !/^[0-9.]+$/.test(b.key||'')) fail('Invalid page or image.');
     const key='page_content:'+b.page, row=await db.prepare('SELECT value FROM site_settings WHERE key=?').get(key);

@@ -22,6 +22,8 @@
 
 /* Shared navigation: spacious, legible, and consistent on every page. */
 .public-site .topline{background:#315c48;color:#f4f8ef;padding:9px max(5%,calc((100% - 1400px)/2));font-size:.62rem;letter-spacing:.14em}
+.public-site #site-header{position:sticky;top:0;z-index:50}
+.public-site main [id]{scroll-margin-top:160px}
 .public-site .header{height:auto;min-height:100px;padding:15px max(4%,calc((100% - 1460px)/2));gap:clamp(12px,1.5vw,25px);background:#fdfdf9;border-bottom:1px solid #e2e9df;box-shadow:0 5px 25px rgba(36,70,48,.045)}
 .public-site .brand{flex:0 0 auto;gap:12px;min-width:0}
 .public-site .brand img{width:64px;height:64px;object-fit:contain}
