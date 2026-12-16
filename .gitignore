@@ -1,0 +1,18 @@
+# Private and runtime data: back up separately, never publish to GitHub.
+data/
+uploads/
+public/assets/uploads/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sql
+*.sql.gz
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+*.log

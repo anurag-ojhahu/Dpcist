@@ -1,0 +1,18 @@
+/* Keep the photography clear of the decorative diagonal pattern. */
+.public-site .editorial-hero::after { background: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .public-site main {
+    animation: page-enter 420ms ease-out both;
+    transition: opacity 260ms ease, transform 260ms ease;
+  }
+  .public-site.page-leaving main {
+    animation: none;
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  @keyframes page-enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

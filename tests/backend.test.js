@@ -1,0 +1,93 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+const { DatabaseSync } = require('node:sqlite');
+
+test('Node backend preserves existing data and supports admin workflows', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpcist-test-'));
+  fs.copyFileSync(path.join(__dirname,'..','server.js'),path.join(dir,'server.js'));
+  fs.copyFileSync(path.join(__dirname,'..','db-adapter.js'),path.join(dir,'db-adapter.js'));
+  fs.copyFileSync(path.join(__dirname,'..','email-gateway.js'),path.join(dir,'email-gateway.js'));
+  fs.mkdirSync(path.join(dir,'data')); fs.mkdirSync(path.join(dir,'uploads')); fs.mkdirSync(path.join(dir,'public'));
+  fs.writeFileSync(path.join(dir,'public','index.html'),'<h1>Test site</h1>');
+  const oldImage = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png';
+  const png = await require('sharp')({create:{width:2,height:2,channels:3,background:'#57916b'}}).png().toBuffer();
+  fs.writeFileSync(path.join(dir,'uploads',oldImage),png);
+  const db = new DatabaseSync(path.join(dir,'data','trust.db'));
+  db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role TEXT NOT NULL); CREATE TABLE posts(id INTEGER PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL,image TEXT,category TEXT NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE hero_images(id INTEGER PRIMARY KEY,title TEXT NOT NULL,image TEXT NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP);");
+  // Python hashlib.scrypt produces this same salt:hex digest format.
+  const salt = Buffer.from('00112233445566778899aabbccddeeff','hex');
+  const hash = crypto.scryptSync('original-password',salt,64,{N:16384,r:8,p:1}).toString('hex');
+  db.prepare('INSERT INTO users(email,password,role) VALUES(?,?,?)').run('owner@example.org',`${salt.toString('hex')}:${hash}`,'superadmin');
+  db.prepare('INSERT INTO posts(title,body,image,category) VALUES(?,?,?,?)').run('Existing photo','Original data','/uploads/'+oldImage,'gallery');
+  db.close();
+  const port = await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
+  const base = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath,[path.join(dir,'server.js')],{env:{...process.env,PORT:String(port),NODE_PATH:path.join(__dirname,'..','node_modules'),GMAIL_USER:'',GMAIL_APP_PASSWORD:'',DPCIST_DATA_DIR:path.join(dir,'data'),DPCIST_UPLOADS_DIR:path.join(dir,'uploads')},stdio:['ignore','pipe','pipe']});
+  let errors=''; child.stderr.on('data',d=>errors+=d);
+  const req = async (url,method='GET',data,session,origin=base) => {
+    const response=await fetch(base+url,{method,headers:{...(method!=='GET'?{'Origin':origin,'Content-Type':'application/json'}:{}),...(session?{'Cookie':session}:{})},...(data?{body:JSON.stringify(data)}:{})});
+    const payload=response.headers.get('content-type')?.includes('application/json')?await response.json():await response.arrayBuffer();
+    return {status:response.status, data:payload, cookie:response.headers.get('set-cookie')?.split(';')[0]};
+  };
+  try {
+    let ready=false; for(let i=0;i<100;i++){try{await fetch(base);ready=true;break}catch{await new Promise(r=>setTimeout(r,50));}}
+    assert.ok(ready,errors);
+    assert.equal((await req('/')).status,200);
+    const existing = await req('/api/posts'); assert.equal(existing.data[0].title,'Existing photo');
+    assert.equal((await req('/uploads/'+oldImage)).status,200);
+    assert.equal((await req('/api/hero','POST',{title:'No auth'})).status,401);
+    assert.equal((await req('/api/contact','POST',{name:'A',email:'a@example.org',message:'Hello'},null,'http://evil.example')).status,403);
+    assert.equal((await req('/api/login','POST',{email:'owner@example.org',password:'wrong'})).status,401);
+    const login=await req('/api/login','POST',{email:'owner@example.org',password:'original-password'}); assert.equal(login.status,200); assert.equal(login.data.role,'superadmin'); const session=login.cookie;
+    assert.equal((await req('/api/hero-card')).data.image,null);
+    assert.equal((await req('/api/hero-card','POST',{image:png.toString('base64')})).status,401);
+    assert.equal((await req('/api/hero-card','POST',{image:png.toString('base64')},session)).status,201);
+    const card=await req('/api/hero-card'); assert.equal((await req(card.data.image)).status,200);
+    assert.equal((await req('/api/hero-card','POST',{image:png.toString('base64')},session)).status,201);
+    assert.notEqual((await req('/api/hero-card')).data.image,card.data.image);
+    assert.equal((await req('/api/hero-card','DELETE',null,session)).status,200);
+    assert.equal((await req('/api/hero-card')).data.image,null);
+    assert.equal((await req('/api/me','GET',null,session)).data.email,'owner@example.org');
+    assert.equal((await req('/api/hero','POST',{title:'Landscape',image:png.toString('base64')},session)).status,201);
+    const hero=await req('/api/hero'); assert.equal(hero.data[0].title,'Landscape'); assert.equal((await req(hero.data[0].image)).status,200);
+    assert.equal((await req('/api/posts','POST',{title:'News',body:'Update',category:'update'},session)).status,201);
+    assert.equal((await req('/api/posts','POST',{title:'Invalid',category:'gallery',image:'not-an-image'},session)).status,400);
+    assert.equal((await req('/api/contact','POST',{name:'Visitor',email:'visitor@example.org',message:'Hello there'})).status,201);
+    assert.equal((await req('/api/messages','GET',null,session)).data[0].message,'Hello there');
+    assert.equal((await req('/api/users','POST',{email:'admin@example.org',password:'administrator-password'},session)).status,201);
+    const admin=await req('/api/login','POST',{email:'admin@example.org',password:'administrator-password'}); assert.equal(admin.data.role,'admin');
+    assert.equal((await req('/api/contact','POST',{name:'Visitor two',email:'visitor2@example.org',message:'Hello again'})).status,201);
+    const inspection=new DatabaseSync(path.join(dir,'data','trust.db'),{readOnly:true});
+    assert.equal(inspection.prepare('SELECT count(*) AS n FROM notification_queue WHERE sent_at IS NULL').get().n,3);
+    assert.equal(inspection.prepare("SELECT count(*) AS n FROM notification_queue WHERE recipient='admin@example.org'").get().n,1);
+    inspection.close();
+    assert.equal((await req('/api/page-content?page=home')).status,200);
+    const content={page:'home',text:{'1.2.3':'Changed text'},images:{}};
+    assert.equal((await req('/api/page-content','POST',content,admin.cookie)).status,403);
+    assert.equal((await req('/api/page-image','POST',{image:png.toString('base64')},admin.cookie)).status,403);
+    const upload=await req('/api/page-image','POST',{image:png.toString('base64')},session);assert.equal(upload.status,201);
+    content.images['1.2.4']=upload.data.image;
+    assert.equal((await req('/api/page-content','POST',content,session)).status,200);
+    assert.equal((await req('/api/page-content?page=home')).data.text['1.2.3'],'Changed text');
+    assert.equal((await req('/api/page-content','POST',{...content,images:{'1.2.4':'https://example.org/x'}},session)).status,400);
+    const settings={primary:'#123456',accent:'#abcdef',footerDescription:'Trust',location:'India',email:'trust@example.org'};
+    assert.equal((await req('/api/site-settings','POST',settings,admin.cookie)).status,403);
+    assert.equal((await req('/api/site-settings','POST',settings,session)).status,200);
+    assert.equal((await req('/api/site-settings')).data.primary,'#123456');
+    assert.equal((await req('/api/site-settings','POST',{...settings,primary:'bad'},session)).status,400);
+    assert.equal((await req('/api/users','GET',null,admin.cookie)).status,403);
+    assert.equal((await req('/api/hero/'+hero.data[0].id,'DELETE',null,session)).status,200);
+    assert.equal((await req('/api/logout','POST',{},session)).status,200);
+    assert.equal((await req('/api/me','GET',null,session)).status,401);
+    assert.equal(fs.existsSync(path.join(dir,'uploads',oldImage)),true);
+  } finally {
+    child.kill(); await new Promise(resolve=>child.once('exit',resolve)); fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
