@@ -56,6 +56,9 @@
 @media(max-width:560px){.public-site .topline{font-size:.55rem;padding:8px 5%}.public-site .header{padding:10px 5%;gap:10px}.public-site .brand img{width:50px;height:50px}.public-site .brand strong{font-size:19px}.public-site .brand small{font-size:7px}.public-site .header-gurukul-logo{padding-left:8px}.public-site .header-gurukul-logo img{width:43px;height:43px}.public-site .menu-toggle{font-size:12px;padding:9px 11px}.public-site .footer-main{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;padding:48px 0}.public-site .footer-intro{grid-column:1/-1}.public-site .footer-bottom{flex-direction:column}.public-site .footer-topline{font-size:.56rem}}
 .public-site .hero-logos{display:flex;align-items:center;gap:14px;margin-top:26px}.public-site .hero-logos img{width:68px;height:68px;object-fit:contain;border-radius:0}
 .public-site[data-page="about"] .page-hero.has-about-photo{position:relative;isolation:isolate;overflow:hidden;background:#eff3e9}
+.public-site[data-page="gurukul"] .page-hero.has-gurukul-photo{position:relative;isolation:isolate;overflow:hidden;background:#173d30}
+.public-site[data-page="gurukul"] .page-hero.has-gurukul-photo .about-photo-layer:after{background:linear-gradient(90deg,rgba(12,42,29,.88),rgba(12,42,29,.72) 48%,rgba(12,42,29,.35))}
+.public-site[data-page="gurukul"] .page-hero>.about-photo-controls{padding:0;margin:0;width:auto}
 .public-site .about-photo-layer{position:absolute;inset:0;z-index:-1;display:block;background-position:center;background-size:cover;opacity:0;transition:opacity 1.2s ease}
 .public-site .about-photo-layer.visible{opacity:1}
 .public-site .about-photo-layer:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(245,247,240,.94),rgba(245,247,240,.82) 47%,rgba(245,247,240,.3))}

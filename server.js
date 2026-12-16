@@ -34,6 +34,7 @@ fs.mkdirSync(UPLOADS, { recursive: true });
 let db;
 async function cardImages(){const row=await db.prepare("SELECT value FROM site_settings WHERE key='hero_card_image'").get();if(!row?.value)return [];try{const value=JSON.parse(row.value);return Array.isArray(value)?value.filter(x=>typeof x==='string'):[]}catch{return [row.value]}}
 async function aboutImages(){const row=await db.prepare("SELECT value FROM site_settings WHERE key='about_hero_images'").get();if(!row?.value)return [];try{const value=JSON.parse(row.value);return Array.isArray(value)?value.filter(x=>typeof x==='string'):[]}catch{return []}}
+async function gurukulImages(){const row=await db.prepare("SELECT value FROM site_settings WHERE key='gurukul_hero_images'").get();if(!row?.value)return [];try{const value=JSON.parse(row.value);return Array.isArray(value)?value.filter(x=>typeof x==='string'):[]}catch{return []}}
 
 // SMTP credentials stay in the environment. Messages remain in the database,
 // and each administrator receives a separate notification without visitor data.
@@ -144,6 +145,7 @@ async function handle(req, res) {
     if (pathname === '/api/hero') return json(res, 200, await db.prepare('SELECT * FROM hero_images ORDER BY id DESC').all());
     if (pathname === '/api/hero-card') {const images=await cardImages();return json(res,200,{image:images[0]||null,images});}
     if (pathname === '/api/about-hero') return json(res,200,{images:await aboutImages()});
+    if (pathname === '/api/gurukul-hero') return json(res,200,{images:await gurukulImages()});
     if (pathname === '/api/site-settings') { const row=await db.prepare("SELECT value FROM site_settings WHERE key='site_settings'").get(); return json(res,200,row ? JSON.parse(row.value) : {}); }
     if (pathname === '/api/page-content') { const page=new URL(req.url,'http://localhost').searchParams.get('page'); if(!/^(home|about|gurukul|updates|gallery|involved|contact)$/.test(page||'')) return json(res,400,{error:'Invalid page'}); const row=await db.prepare("SELECT value FROM site_settings WHERE key=?").get('page_content:'+page); return json(res,200,row?JSON.parse(row.value):{text:{},images:{}}); }
     if (pathname === '/api/me') { const user = await currentUser(req); return user ? json(res, 200, user) : json(res, 401, {error:'Please sign in'}); }
@@ -200,6 +202,16 @@ async function handle(req, res) {
     return json(res, 201, {ok:true});
   }
   const user = await currentUser(req); if (!user) return json(res, 401, {error:'Please sign in'});
+  if (pathname === '/api/page-image/remove') {
+    if (!/^(home|about|gurukul|updates|gallery|involved|contact)$/.test(b.page||'') || !/^[0-9.]+$/.test(b.key||'')) fail('Invalid page or image.');
+    const key='page_content:'+b.page, row=await db.prepare('SELECT value FROM site_settings WHERE key=?').get(key);
+    if (!row) return json(res,404,{error:'Image not found.'});
+    const content=JSON.parse(row.value);
+    if (!content.images || !Object.hasOwn(content.images,b.key)) return json(res,404,{error:'Image not found.'});
+    delete content.images[b.key];
+    await db.prepare('UPDATE site_settings SET value=? WHERE key=?').run(JSON.stringify(content),key);
+    return json(res,200,{ok:true});
+  }
   if (pathname === '/api/page-image') { if(user.role!=='superadmin')return json(res,403,{error:'Superadmin access required'}); if(!b.image)fail('Please choose an image.'); return json(res,201,{image:await saveImage(b.image)}); }
   if (pathname === '/api/page-content') {
     if(user.role!=='superadmin')return json(res,403,{error:'Superadmin access required'});
@@ -235,6 +247,8 @@ async function handle(req, res) {
   if(pathname==='/api/hero-card/remove'){const images=await cardImages();if(typeof b.image!=='string'||!images.includes(b.image))fail('Image not found.');await db.prepare("INSERT INTO site_settings(key,value) VALUES('hero_card_image',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images.filter(x=>x!==b.image)));return json(res,200,{ok:true});}
   if(pathname==='/api/about-hero'){if(!b.image)fail('Please choose an image.');const images=await aboutImages();if(images.length>=30)fail('Maximum 30 images.');const image=await saveImage(b.image);images.push(image);await insertWithImage(image,()=>db.prepare("INSERT INTO site_settings(key,value) VALUES('about_hero_images',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images)));return json(res,201,{ok:true});}
   if(pathname==='/api/about-hero/remove'){const images=await aboutImages();if(typeof b.image!=='string'||!images.includes(b.image))fail('Image not found.');await db.prepare("INSERT INTO site_settings(key,value) VALUES('about_hero_images',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images.filter(x=>x!==b.image)));return json(res,200,{ok:true});}
+  if(pathname==='/api/gurukul-hero'){if(!b.image)fail('Please choose an image.');const images=await gurukulImages();if(images.length>=30)fail('Maximum 30 images.');const image=await saveImage(b.image);images.push(image);await insertWithImage(image,()=>db.prepare("INSERT INTO site_settings(key,value) VALUES('gurukul_hero_images',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images)));return json(res,201,{ok:true});}
+  if(pathname==='/api/gurukul-hero/remove'){const images=await gurukulImages();if(typeof b.image!=='string'||!images.includes(b.image))fail('Image not found.');await db.prepare("INSERT INTO site_settings(key,value) VALUES('gurukul_hero_images',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images.filter(x=>x!==b.image)));return json(res,200,{ok:true});}
   if (pathname === '/api/posts') {
     const title = text(b.title), description = text(b.body), category = b.category;
     if (title.length > 150 || description.length > 5000 || !['gallery','update'].includes(category)) fail('Invalid title, description or category.');
@@ -243,6 +257,27 @@ async function handle(req, res) {
     const image = b.image ? await saveImage(b.image) : null;
     await insertWithImage(image, () => db.prepare('INSERT INTO posts(title,body,image,category) VALUES(?,?,?,?)').run(title,description,image,category));
     return json(res, 201, {ok:true});
+  }
+  const postEdit = /^\/api\/posts\/(\d+)\/edit$/.exec(pathname);
+  if (postEdit) {
+    const title=text(b.title), description=text(b.body);
+    if (typeof b.title!=='string' || typeof b.body!=='string' || title.length>150 || description.length>5000) fail('Invalid title or description.');
+    const existing=await db.prepare('SELECT * FROM posts WHERE id=?').get(postEdit[1]);
+    if (!existing) return json(res,404,{error:'Post not found.'});
+    if (!title && !description && !existing.image) fail('Please add some text.');
+    await db.prepare('UPDATE posts SET title=?,body=? WHERE id=?').run(title,description,postEdit[1]);
+    return json(res,200,{ok:true});
+  }
+  const postImageRemove = /^\/api\/posts\/(\d+)\/remove-image$/.exec(pathname);
+  if (postImageRemove) {
+    const existing=await db.prepare('SELECT * FROM posts WHERE id=?').get(postImageRemove[1]);
+    if (!existing || !existing.image) return json(res,404,{error:'Photo not found.'});
+    if (existing.category==='gallery' || (!existing.title && !existing.body)) {
+      await db.prepare('DELETE FROM posts WHERE id=?').run(postImageRemove[1]);
+    } else {
+      await db.prepare('UPDATE posts SET image=NULL WHERE id=?').run(postImageRemove[1]);
+    }
+    return json(res,200,{ok:true});
   }
   if (pathname === '/api/users' && user.role === 'superadmin') {
     const email = text(b.email).toLowerCase(), password = typeof b.password === 'string' ? b.password : '';
