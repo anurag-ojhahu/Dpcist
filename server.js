@@ -7,7 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const readline = require('node:readline');
 const { Writable } = require('node:stream');
-const { openDatabase, createContact } = require('./db-adapter');
+const { openDatabase, createContact, bootstrapSuperadmin } = require('./db-adapter');
 const nodemailer = require('nodemailer');
 const {sendGatewayNotification}=require('./email-gateway');
 const sharp = require('sharp');
@@ -172,6 +172,15 @@ async function handle(req, res) {
     await db.prepare(queries[type]).run(id); return json(res, 200, {ok:true});
   }
   const b = await body(req);
+  if (pathname === '/api/bootstrap') {
+    checkAttempts(req.socket.remoteAddress || 'unknown');
+    const secret=process.env.DPCIST_SETUP_SECRET || '', supplied=typeof b.secret==='string'?b.secret:'';
+    if(secret.length<32 || supplied.length>512 || !crypto.timingSafeEqual(crypto.createHash('sha256').update(secret).digest(),crypto.createHash('sha256').update(supplied).digest())) return json(res,403,{error:'Setup unavailable or invalid setup secret.'});
+    const email=text(b.email).toLowerCase(),password=typeof b.password==='string'?b.password:'';
+    if(!emailValid(email)||password.length<12||password.length>256) return json(res,400,{error:'Enter a valid email and a password between 12 and 256 characters.'});
+    try {await bootstrapSuperadmin(db,email,hashPassword(password));} catch(e) {if(e.message==='Setup unavailable')return json(res,403,{error:'Setup unavailable or invalid setup secret.'});throw e;}
+    return json(res,201,{ok:true});
+  }
   if (pathname === '/api/login') {
     const ip = req.socket.remoteAddress || 'unknown'; checkAttempts(ip);
     const user = await db.prepare('SELECT * FROM users WHERE email=?').get(text(b.email).toLowerCase());

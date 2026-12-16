@@ -41,4 +41,10 @@ async function createContact(db,name,email,message,validEmail){
   }
   const c=await db.pool.getConnection();try{await c.beginTransaction();const [result]=await c.execute('INSERT INTO messages(name,email,message) VALUES(?,?,?)',[name,email,message]);const [recipients]=await c.execute("SELECT DISTINCT email FROM users WHERE role IN ('admin','superadmin')");for(const {email:recipient} of recipients)if(validEmail(recipient))await c.execute('INSERT IGNORE INTO notification_queue(message_id,recipient) VALUES(?,?)',[result.insertId,recipient]);await c.commit()}catch(error){await c.rollback();throw error}finally{c.release()}
 }
-module.exports={openDatabase,createContact};
+async function bootstrapSuperadmin(db,email,password){
+  if(db.kind==='sqlite'){
+    db.exec('BEGIN IMMEDIATE');try{if(db.prepare('SELECT COUNT(*) AS n FROM users').get().n)throw Error('Setup unavailable');db.prepare("INSERT INTO users(email,password,role) VALUES(?,?,'superadmin')").run(email,password);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}return;
+  }
+  const c=await db.pool.getConnection();let locked=false;try{const [r]=await c.query("SELECT GET_LOCK(CONCAT(DATABASE(), ':dpcist-bootstrap'), 5) AS acquired");if(r[0].acquired!==1)throw Error('Setup unavailable');locked=true;await c.beginTransaction();try{const [rows]=await c.query('SELECT COUNT(*) AS n FROM users');if(Number(rows[0].n)!==0)throw Error('Setup unavailable');await c.execute("INSERT INTO users(email,password,role) VALUES(?,?,'superadmin')",[email,password]);await c.commit()}catch(e){await c.rollback();throw e}}finally{try{if(locked)await c.query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), ':dpcist-bootstrap'))")}finally{c.release()}}
+}
+module.exports={openDatabase,createContact,bootstrapSuperadmin};
