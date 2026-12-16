@@ -13,17 +13,19 @@ const {sendGatewayNotification}=require('./email-gateway');
 const sharp = require('sharp');
 
 const ROOT = __dirname;
+const isGoDaddy = process.env.DPCIST_HOSTING === 'godaddy' || (!process.env.DPCIST_HOSTING && process.env.NODE_ENV === 'production');
+const databaseType = process.env.DPCIST_DB || (isGoDaddy ? 'mysql' : 'sqlite');
 function storageDir(name, fallback) {
   const configured=process.env[name];
   if(configured&&!path.isAbsolute(configured))throw Error(name+' must be an absolute path');
   return configured ? path.resolve(configured) : path.join(ROOT,fallback);
 }
 const DATA = storageDir('DPCIST_DATA_DIR','data');
-const UPLOADS = process.env.DPCIST_UPLOADS_DIR ? storageDir('DPCIST_UPLOADS_DIR','uploads') : process.env.DPCIST_HOSTING==='godaddy' ? path.join(ROOT,'public','assets','uploads') : path.join(ROOT,'uploads');
+const UPLOADS = process.env.DPCIST_UPLOADS_DIR ? storageDir('DPCIST_UPLOADS_DIR','uploads') : isGoDaddy ? path.join(ROOT,'public','assets','uploads') : path.join(ROOT,'uploads');
 // Database, account and message data must never be placed in a public directory.
 const publicDir=path.join(ROOT,'public');
 if(DATA===publicDir||DATA.startsWith(publicDir+path.sep))throw Error('DPCIST_DATA_DIR must be outside the public directory');
-if((process.env.DPCIST_DB||'sqlite')==='sqlite')fs.mkdirSync(DATA, { recursive: true });
+if(databaseType==='sqlite')fs.mkdirSync(DATA, { recursive: true });
 if(fs.existsSync(publicDir)&&fs.existsSync(DATA)){
   const actualData=fs.realpathSync(DATA),actualPublic=fs.realpathSync(publicDir);
   if(actualData===actualPublic||actualData.startsWith(actualPublic+path.sep))throw Error('DPCIST_DATA_DIR must not resolve inside the public directory');
@@ -34,8 +36,8 @@ let db;
 // SMTP credentials stay in the environment. Messages remain in the database,
 // and each administrator receives a separate notification without visitor data.
 const mailUser=(process.env.GMAIL_USER||'').trim(), mailPass=(process.env.GMAIL_APP_PASSWORD||'').replace(/\s/g,'');
-const hostedMail=process.env.DPCIST_HOSTING==='godaddy'&&process.env.DPCIST_EMAIL_ENABLED==='1';
-const mailer=process.env.DPCIST_HOSTING!=='godaddy'&&mailUser&&mailPass ? nodemailer.createTransport({service:'gmail',auth:{user:mailUser,pass:mailPass},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000}) : null;
+const hostedMail=isGoDaddy&&process.env.DPCIST_EMAIL_ENABLED==='1';
+const mailer=!isGoDaddy&&mailUser&&mailPass ? nodemailer.createTransport({service:'gmail',auth:{user:mailUser,pass:mailPass},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000}) : null;
 let sending=false;
 async function processNotifications(){
   if((!mailer&&!hostedMail)||sending)return;
@@ -132,7 +134,7 @@ function checkAttempts(ip) {
   if (recent.length >= 10) fail('Too many attempts. Try again later.', 429);
   recent.push(now); attempts.set(ip, recent);
 }
-const cookieSecure = process.env.SECURE_COOKIE === '1' ? '; Secure' : '';
+const cookieSecure = (isGoDaddy || process.env.SECURE_COOKIE === '1') ? '; Secure' : '';
 async function handle(req, res) {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   if (req.method === 'GET') {
@@ -253,11 +255,11 @@ async function createSuperadmin() {
   } finally { rl.close(); }
 }
 async function main(){
-  if(process.env.DPCIST_HOSTING==='godaddy' && (process.env.DPCIST_DB!=='mysql' || process.env.SECURE_COOKIE!=='1')) throw Error('GoDaddy hosting requires DPCIST_DB=mysql and SECURE_COOKIE=1.');
+  if(isGoDaddy && databaseType!=='mysql') throw Error('GoDaddy hosting requires MySQL.');
   db=await openDatabase(DATA);
   if (process.argv[2] === 'create-superadmin') {try{await createSuperadmin()}finally{if(db.pool)await db.pool.end();else db.close()}return}
   if (process.argv[2]) throw Error('Usage: node server.js [create-superadmin]');
-  const port = Number(process.env.PORT || 8000), host = process.env.HOST || (process.env.DPCIST_HOSTING==='godaddy'?'0.0.0.0':'127.0.0.1');
+  const port = Number(process.env.PORT || 8000), host = process.env.HOST || (isGoDaddy?'0.0.0.0':'127.0.0.1');
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid PORT');
   const server = http.createServer((req,res) => { handle(req,res).catch(err => { if (res.headersSent) return res.destroy(); if (!err.status) console.error('Request failed:', err.message); json(res,err.status || 500,{error:err.status ? err.message : 'Server error. Please try again.'}); }); });
   server.on('error', err => { console.error('Unable to start server:', err.message); process.exitCode = 1; });

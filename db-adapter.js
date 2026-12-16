@@ -21,7 +21,7 @@ const mysqlSchema=[
 ];
 function translate(sql){return sql.replace(/\bkey\b/gi,'`key`').replace(/ON CONFLICT\(`key`\) DO UPDATE SET value=excluded\.value/gi,'ON DUPLICATE KEY UPDATE value=VALUES(value)').replace(/INSERT OR IGNORE/gi,'INSERT IGNORE')}
 async function openDatabase(dataDir){
-  const type=process.env.DPCIST_DB||'sqlite';
+  const type=process.env.DPCIST_DB||((process.env.NODE_ENV==='production'||process.env.DPCIST_HOSTING==='godaddy')?'mysql':'sqlite');
   if(type==='sqlite'){
     if(process.env.NODE_ENV==='production')throw Error('Production requires MySQL; refusing to start with an ephemeral local database.');
     const db=new DatabaseSync(path.join(dataDir,'trust.db'));db.exec(sqliteSchema);db.kind='sqlite';return db;
