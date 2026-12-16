@@ -8,6 +8,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "dev": "node --watch server.js",
     "build": "node --check server.js",
     "start": "node server.js",
     "check:deploy": "node scripts/check-deployment.js",
