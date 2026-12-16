@@ -11,7 +11,7 @@ async function main(){
     for(const t of ['users','posts','messages','hero_images'])if(!available.has(t))throw Error('Source database is missing required table: '+t);
     const records={};for(const [table,cols] of Object.entries(tables))records[table]=available.has(table)?sourceDb.prepare(`SELECT ${cols.map(c=>'"'+c+'"').join(',')} FROM "${table}"`).all():[];
     const imagePaths=[];for(const table of ['posts','hero_images'])for(const row of records[table])if(row.image)imagePaths.push(row.image);
-    for(const row of records.site_settings){try{const value=JSON.parse(row.value);if(value&&value.images&&typeof value.images==='object')imagePaths.push(...Object.values(value.images))}catch{if(row.key==='hero_card_image')imagePaths.push(row.value)}}
+    for(const row of records.site_settings){try{const value=JSON.parse(row.value);if(['hero_card_image','about_hero_images'].includes(row.key)&&Array.isArray(value))imagePaths.push(...value);if(value&&value.images&&typeof value.images==='object')imagePaths.push(...Object.values(value.images))}catch{if(row.key==='hero_card_image')imagePaths.push(row.value)}}
     const missing=imagePaths.filter(image=>typeof image!=='string'||!/^\/uploads\/[a-f0-9]{32}\.(png|jpg|webp)$/.test(image)||!fs.existsSync(path.join(uploads,path.basename(image))));
     console.log('Source counts: '+Object.entries(records).map(([k,v])=>`${k}=${v.length}`).join(', '));console.log('Referenced images missing or invalid: '+missing.length);console.log('Sessions are intentionally not copied; administrators must sign in again.');
     if(missing.length)throw Error('Restore the missing image files before migration.');

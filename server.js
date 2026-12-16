@@ -32,6 +32,8 @@ if(fs.existsSync(publicDir)&&fs.existsSync(DATA)){
 }
 fs.mkdirSync(UPLOADS, { recursive: true });
 let db;
+async function cardImages(){const row=await db.prepare("SELECT value FROM site_settings WHERE key='hero_card_image'").get();if(!row?.value)return [];try{const value=JSON.parse(row.value);return Array.isArray(value)?value.filter(x=>typeof x==='string'):[]}catch{return [row.value]}}
+async function aboutImages(){const row=await db.prepare("SELECT value FROM site_settings WHERE key='about_hero_images'").get();if(!row?.value)return [];try{const value=JSON.parse(row.value);return Array.isArray(value)?value.filter(x=>typeof x==='string'):[]}catch{return []}}
 
 // SMTP credentials stay in the environment. Messages remain in the database,
 // and each administrator receives a separate notification without visitor data.
@@ -140,7 +142,8 @@ async function handle(req, res) {
   if (req.method === 'GET') {
     if (pathname === '/api/posts') return json(res, 200, await db.prepare('SELECT * FROM posts ORDER BY id DESC').all());
     if (pathname === '/api/hero') return json(res, 200, await db.prepare('SELECT * FROM hero_images ORDER BY id DESC').all());
-    if (pathname === '/api/hero-card') return json(res, 200, {image: (await db.prepare("SELECT value FROM site_settings WHERE key='hero_card_image'").get())?.value || null});
+    if (pathname === '/api/hero-card') {const images=await cardImages();return json(res,200,{image:images[0]||null,images});}
+    if (pathname === '/api/about-hero') return json(res,200,{images:await aboutImages()});
     if (pathname === '/api/site-settings') { const row=await db.prepare("SELECT value FROM site_settings WHERE key='site_settings'").get(); return json(res,200,row ? JSON.parse(row.value) : {}); }
     if (pathname === '/api/page-content') { const page=new URL(req.url,'http://localhost').searchParams.get('page'); if(!/^(home|about|gurukul|updates|gallery|involved|contact)$/.test(page||'')) return json(res,400,{error:'Invalid page'}); const row=await db.prepare("SELECT value FROM site_settings WHERE key=?").get('page_content:'+page); return json(res,200,row?JSON.parse(row.value):{text:{},images:{}}); }
     if (pathname === '/api/me') { const user = await currentUser(req); return user ? json(res, 200, user) : json(res, 401, {error:'Please sign in'}); }
@@ -225,12 +228,17 @@ async function handle(req, res) {
   if (pathname === '/api/hero-card') {
     if (!b.image) fail('Please choose an image.');
     const image = await saveImage(b.image);
-    await insertWithImage(image, () => db.prepare("INSERT INTO site_settings(key,value) VALUES('hero_card_image',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(image));
+    const images=await cardImages();if(images.length>=30){fs.unlinkSync(path.join(UPLOADS,path.basename(image)));fail('Maximum 30 images.');}images.push(image);
+    await insertWithImage(image, () => db.prepare("INSERT INTO site_settings(key,value) VALUES('hero_card_image',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images)));
     return json(res, 201, {ok:true});
   }
+  if(pathname==='/api/hero-card/remove'){const images=await cardImages();if(typeof b.image!=='string'||!images.includes(b.image))fail('Image not found.');await db.prepare("INSERT INTO site_settings(key,value) VALUES('hero_card_image',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images.filter(x=>x!==b.image)));return json(res,200,{ok:true});}
+  if(pathname==='/api/about-hero'){if(!b.image)fail('Please choose an image.');const images=await aboutImages();if(images.length>=30)fail('Maximum 30 images.');const image=await saveImage(b.image);images.push(image);await insertWithImage(image,()=>db.prepare("INSERT INTO site_settings(key,value) VALUES('about_hero_images',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images)));return json(res,201,{ok:true});}
+  if(pathname==='/api/about-hero/remove'){const images=await aboutImages();if(typeof b.image!=='string'||!images.includes(b.image))fail('Image not found.');await db.prepare("INSERT INTO site_settings(key,value) VALUES('about_hero_images',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images.filter(x=>x!==b.image)));return json(res,200,{ok:true});}
   if (pathname === '/api/posts') {
     const title = text(b.title), description = text(b.body), category = b.category;
-    if (!title || title.length > 150 || description.length > 5000 || !['gallery','update'].includes(category)) fail('Invalid title, description or category.');
+    if (title.length > 150 || description.length > 5000 || !['gallery','update'].includes(category)) fail('Invalid title, description or category.');
+    if (!title && !description && !b.image) fail('Please add a photo or some text.');
     if (category === 'gallery' && !b.image) fail('Please select an image for the gallery.');
     const image = b.image ? await saveImage(b.image) : null;
     await insertWithImage(image, () => db.prepare('INSERT INTO posts(title,body,image,category) VALUES(?,?,?,?)').run(title,description,image,category));

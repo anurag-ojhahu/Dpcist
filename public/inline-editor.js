@@ -1,9 +1,9 @@
 (()=>{
   const page=document.body.dataset.page;
   if(!['home','about','gurukul','updates','gallery','involved','contact'].includes(page))return;
-  const excluded='#updates-list,#gallery-list,#home-gallery,.hero-background,.hero-photo-controls,#lightbox,form';
+  const excluded='#updates-list,#gallery-list,#home-gallery,.hero-background,.hero-photo-controls,.about-photo-layer,.about-photo-controls,#lightbox,form';
   const roots=[document.querySelector('#site-header'),document.querySelector('main'),document.querySelector('#site-footer')].filter(Boolean);
-  function elementPath(element){const parts=[];while(element&&element!==document.body){const siblings=[...element.parentElement.children].filter(e=>!e.matches('.hero-background,.hero-photo-controls,.inline-tools'));parts.unshift(siblings.indexOf(element));element=element.parentElement}return parts.join('.')}
+  function elementPath(element){const parts=[];while(element&&element!==document.body){const siblings=[...element.parentElement.children].filter(e=>!e.matches('.hero-background,.hero-photo-controls,.about-photo-layer,.about-photo-controls,.inline-tools'));parts.unshift(siblings.indexOf(element));element=element.parentElement}return parts.join('.')}
   function textKey(node){const siblings=[...node.parentNode.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE);return elementPath(node.parentElement)+'.'+siblings.indexOf(node)}
   const texts=[],images=[];
   for(const root of roots){const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode(node){const p=node.parentElement;if(!p||!node.data.trim()||p.closest(excluded)||p.closest('script,style,button,select,textarea'))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT}});while(walker.nextNode())texts.push({node:walker.currentNode,key:textKey(walker.currentNode)});for(const img of root.querySelectorAll('img'))if(!img.closest(excluded))images.push({node:img,key:elementPath(img)})}
