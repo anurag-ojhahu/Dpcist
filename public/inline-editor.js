@@ -1,7 +1,7 @@
 (()=>{
   const page=document.body.dataset.page;
   if(!['home','about','gurukul','updates','gallery','involved','contact'].includes(page))return;
-  const excluded='#updates-list,#gallery-list,#home-gallery,#testimonials,.hero-background,.hero-photo-controls,.about-photo-layer,.about-photo-controls,#lightbox,form';
+  const excluded='#updates-list,#gallery-list,#home-gallery,#testimonials,[data-contact-email],.hero-background,.hero-photo-controls,.about-photo-layer,.about-photo-controls,#lightbox,form';
   const roots=[document.querySelector('#site-header'),document.querySelector('main'),document.querySelector('#site-footer')].filter(Boolean);
   function elementPath(element){const parts=[];while(element&&element!==document.body){const siblings=[...element.parentElement.children].filter(e=>!e.matches('.hero-background,.hero-photo-controls,.about-photo-layer,.about-photo-controls,.inline-tools'));parts.unshift(siblings.indexOf(element));element=element.parentElement}return parts.join('.')}
   function textKey(node){const siblings=[...node.parentNode.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE);return elementPath(node.parentElement)+'.'+siblings.indexOf(node)}

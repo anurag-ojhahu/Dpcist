@@ -68,6 +68,15 @@ test('Node backend preserves existing data and supports admin workflows', async 
     assert.equal((await req('/api/messages','GET',null,session)).data[0].message,'Hello there');
     assert.equal((await req('/api/users','POST',{email:'admin@example.org',password:'administrator-password'},session)).status,201);
     const admin=await req('/api/login','POST',{email:'admin@example.org',password:'administrator-password'}); assert.equal(admin.data.role,'admin');
+    assert.equal((await req('/api/contact-email')).data.email,'yapungdolo@gmail.com');
+    assert.equal((await req('/api/contact-email','POST',{email:'new@example.org'})).status,401);
+    assert.equal((await req('/api/contact-email','POST',{email:'bad'},admin.cookie)).status,400);
+    assert.equal((await req('/api/contact-email','POST',{email:'new@example.org'},admin.cookie)).status,200);
+    assert.equal((await req('/api/contact-email')).data.email,'new@example.org');
+    assert.equal((await req('/api/posts','POST',{title:'With text',body:'Keep this',category:'update',image:png.toString('base64')},admin.cookie)).status,201);
+    const textPhoto=(await req('/api/posts')).data.find(p=>p.title==='With text');
+    assert.equal((await req(`/api/posts/${textPhoto.id}/remove-image`,'POST',{},admin.cookie)).status,200);
+    const kept=(await req('/api/posts')).data.find(p=>p.id===textPhoto.id);assert.equal(kept.body,'Keep this');assert.equal(kept.image,null);
     assert.equal((await req('/api/gurukul-panel','POST',{image:png.toString('base64')})).status,401);
     assert.equal((await req('/api/gurukul-panel','POST',{image:png.toString('base64')},admin.cookie)).status,201);
     const panelPhoto=await req('/api/gurukul-panel');assert.equal((await req(panelPhoto.data.image)).status,200);

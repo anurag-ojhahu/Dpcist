@@ -149,6 +149,7 @@ async function handle(req, res) {
     if (pathname === '/api/gurukul-panel') {const row=await db.prepare('SELECT value FROM site_settings WHERE key=?').get('gurukul_panel_image');return json(res,200,{image:row?.value||null});}
     if (pathname === '/api/testimonials') {const rows=await db.prepare('SELECT key,value FROM site_settings WHERE key LIKE ? ORDER BY key DESC').all('testimonial:%');return json(res,200,rows.map(row=>{try{return {...JSON.parse(row.value),id:row.key.slice(12)}}catch{return null}}).filter(Boolean));}
     if (pathname === '/api/site-settings') { const row=await db.prepare("SELECT value FROM site_settings WHERE key='site_settings'").get(); return json(res,200,row ? JSON.parse(row.value) : {}); }
+    if (pathname === '/api/contact-email') {const row=await db.prepare('SELECT value FROM site_settings WHERE key=?').get('contact_email');return json(res,200,{email:row?.value||'yapungdolo@gmail.com'});}
     if (pathname === '/api/page-content') { const page=new URL(req.url,'http://localhost').searchParams.get('page'); if(!/^(home|about|gurukul|updates|gallery|involved|contact)$/.test(page||'')) return json(res,400,{error:'Invalid page'}); const row=await db.prepare("SELECT value FROM site_settings WHERE key=?").get('page_content:'+page); return json(res,200,row?JSON.parse(row.value):{text:{},images:{}}); }
     if (pathname === '/api/me') { const user = await currentUser(req); return user ? json(res, 200, user) : json(res, 401, {error:'Please sign in'}); }
     if (pathname === '/api/messages' || pathname === '/api/users') {
@@ -207,6 +208,7 @@ async function handle(req, res) {
     return json(res, 201, {ok:true});
   }
   const user = await currentUser(req); if (!user) return json(res, 401, {error:'Please sign in'});
+  if(pathname==='/api/contact-email'){const email=text(b.email);if(!emailValid(email))fail('Enter a valid email address.');await db.prepare('INSERT INTO site_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('contact_email',email);return json(res,200,{ok:true});}
   if(pathname==='/api/gurukul-panel'){if(!b.image)fail('Please choose an image.');const image=await saveImage(b.image);await insertWithImage(image,()=>db.prepare('INSERT INTO site_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('gurukul_panel_image',image));return json(res,201,{ok:true});}
   if(pathname==='/api/testimonials'){
     const name=text(b.name),role=text(b.role),quote=text(b.quote);
