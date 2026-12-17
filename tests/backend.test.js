@@ -68,6 +68,11 @@ test('Node backend preserves existing data and supports admin workflows', async 
     assert.equal((await req('/api/messages','GET',null,session)).data[0].message,'Hello there');
     assert.equal((await req('/api/users','POST',{email:'admin@example.org',password:'administrator-password'},session)).status,201);
     const admin=await req('/api/login','POST',{email:'admin@example.org',password:'administrator-password'}); assert.equal(admin.data.role,'admin');
+    assert.equal((await req('/api/gurukul-panel','POST',{image:png.toString('base64')})).status,401);
+    assert.equal((await req('/api/gurukul-panel','POST',{image:png.toString('base64')},admin.cookie)).status,201);
+    const panelPhoto=await req('/api/gurukul-panel');assert.equal((await req(panelPhoto.data.image)).status,200);
+    assert.equal((await req('/api/gurukul-panel','DELETE',null,admin.cookie)).status,200);
+    assert.equal((await req('/api/gurukul-panel')).data.image,null);
     assert.equal((await req('/api/testimonials','POST',{name:'Parent',quote:'A thoughtful community.'})).status,401);
     assert.equal((await req('/api/testimonials','POST',{name:'',quote:'Missing name'},admin.cookie)).status,400);
     const testimonial=await req('/api/testimonials','POST',{name:'Parent',role:'Community member',quote:'A thoughtful community.',image:png.toString('base64')},admin.cookie);assert.equal(testimonial.status,201);

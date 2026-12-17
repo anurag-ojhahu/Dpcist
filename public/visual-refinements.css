@@ -126,6 +126,10 @@
 .public-site[data-page="home"] .principles article{border-top:1px solid #d5e0d1;padding:22px 0 0}
 .public-site[data-page="home"] .feature-band{background:#edf2e9;box-shadow:none}
 .public-site[data-page="home"] .feature-identity{background:#dfead9}
+.public-site[data-page="home"] .feature-identity>span{color:#173a29;background:rgba(250,252,246,.9);padding:8px 14px;border-radius:6px;font-weight:700;letter-spacing:.1em;text-align:center}
+.public-site[data-page="home"] .feature-logo{width:190px;height:210px;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(255,255,252,.96);border:1px solid rgba(43,79,53,.2);border-radius:18px;box-shadow:0 12px 32px rgba(20,48,32,.18)}
+.public-site[data-page="home"] .feature-logo img{width:100%;height:100%;max-height:none;object-fit:contain;border-radius:8px}
+@media(max-width:600px){.public-site[data-page="home"] .feature-logo{width:150px;height:170px}.public-site[data-page="home"] .feature-logo img{width:100%;height:100%}}
 .public-site[data-page="home"] .feature-content .text-link{background:transparent;border:0;border-radius:0;padding:10px 0;border-bottom:1px solid #77977c}
 .public-site .chairperson-letter>p:not(.eyebrow){font-size:1.04rem;line-height:1.9}
 .public-site .chairperson-profile .chairperson-portrait{border-radius:8px}
