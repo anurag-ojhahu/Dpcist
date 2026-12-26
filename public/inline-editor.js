@@ -11,7 +11,7 @@
   Promise.all([request('/api/page-content?page='+encodeURIComponent(page)),request('/api/me').catch(()=>null)]).then(([data,user])=>{
     const text=data.text||{},pictures=data.images||{};
     for(const item of texts)if(Object.hasOwn(text,item.key)){item.node.data=text[item.key];const a=item.node.parentElement.closest('a[href^="mailto:"]');if(a&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.node.data.trim()))a.href='mailto:'+item.node.data.trim()}
-    for(const item of images)if(pictures[item.key]&&/^\/uploads\/[a-f0-9]{32}\.(png|jpg|webp)$/.test(pictures[item.key]))item.node.src=pictures[item.key];
+    for(const item of images)if(pictures[item.key]&&isSitePhoto(pictures[item.key]))item.node.src=pictures[item.key];
     if(!user||user.role!=='superadmin')return;
     const bar=document.createElement('div');bar.className='inline-tools';bar.innerHTML='<button type="button" data-edit>Edit this page</button><button type="button" data-save hidden>Save changes</button><button type="button" data-cancel hidden>Cancel</button><span role="status" aria-live="polite"></span>';document.body.append(bar);
     const edit=bar.querySelector('[data-edit]'),save=bar.querySelector('[data-save]'),cancel=bar.querySelector('[data-cancel]'),status=bar.querySelector('span');let editing=false,busy=false;

@@ -11,6 +11,7 @@ const { openDatabase, createContact, bootstrapSuperadmin } = require('./db-adapt
 const nodemailer = require('nodemailer');
 const {sendGatewayNotification}=require('./email-gateway');
 const sharp = require('sharp');
+const {cloudinaryStorage} = require('./cloudinary-storage');
 
 const ROOT = __dirname;
 const isGoDaddy = process.env.DPCIST_HOSTING === 'godaddy' || (!process.env.DPCIST_HOSTING && process.env.NODE_ENV === 'production');
@@ -30,7 +31,8 @@ if(fs.existsSync(publicDir)&&fs.existsSync(DATA)){
   const actualData=fs.realpathSync(DATA),actualPublic=fs.realpathSync(publicDir);
   if(actualData===actualPublic||actualData.startsWith(actualPublic+path.sep))throw Error('DPCIST_DATA_DIR must not resolve inside the public directory');
 }
-fs.mkdirSync(UPLOADS, { recursive: true });
+const cloudinary = cloudinaryStorage(process.env, isGoDaddy);
+if (!cloudinary) fs.mkdirSync(UPLOADS, { recursive: true });
 function uploadStorageDiagnostic(){
   const source=process.env.DPCIST_UPLOADS_DIR?'DPCIST_UPLOADS_DIR':isGoDaddy?'GoDaddy default':'local default';
   let exists=false,writable=false;
@@ -38,7 +40,8 @@ function uploadStorageDiagnostic(){
   const assets=path.join(ROOT,'public','assets');
   const relative=path.relative(assets,UPLOADS);
   const underAssets=relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative));
-  return {path:UPLOADS,source,exists,writable,underPublicAssets:underAssets};
+  const newUploads = !cloudinary ? 'local' : cloudinary.configured ? 'cloudinary' : 'disabled: missing Cloudinary configuration';
+  return {newUploads,path:UPLOADS,source,exists,writable,underPublicAssets:underAssets};
 }
 let db;
 async function cardImages(){const row=await db.prepare("SELECT value FROM site_settings WHERE key='hero_card_image'").get();if(!row?.value)return [];try{const value=JSON.parse(row.value);return Array.isArray(value)?value.filter(x=>typeof x==='string'):[]}catch{return [row.value]}}
@@ -128,15 +131,31 @@ async function saveImage(encoded) {
   else if (data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP') ext = 'webp';
   else fail('Please choose a PNG, JPEG or WebP image.');
   let processed;
-  try { processed=await sharp(data,{limitInputPixels:40000000,failOn:'error'}).rotate().toFormat(ext==='jpg'?'jpeg':ext).toBuffer(); }
+  try {
+    const photo=sharp(data,{limitInputPixels:40000000,failOn:'error'}).rotate();
+    processed=await (cloudinary
+      ? photo.resize(2400,2400,{fit:'inside',withoutEnlargement:true}).webp({quality:85})
+      : photo.toFormat(ext==='jpg'?'jpeg':ext)).toBuffer();
+  }
   catch { fail('The image could not be decoded or is too large. Please choose another image.'); }
+  if (cloudinary) {
+    if (processed.length>10000000) fail('Please choose a smaller image. The optimized photo exceeds 10 MB.');
+    return cloudinary.upload(processed);
+  }
   if(processed.length>20000000)fail('The processed image is too large. Please choose a smaller image.');
   const filename = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
   fs.writeFileSync(path.join(UPLOADS, filename), processed, { flag:'wx' });
   return '/uploads/' + filename;
 }
 async function insertWithImage(image, insert) {
-  try { await insert(); } catch (err) { if (image) { try { fs.unlinkSync(path.join(UPLOADS, path.basename(image))); } catch {} } throw err; }
+  try { await insert(); } catch (err) {
+    // A failed database acknowledgement does not prove the write was rolled back.
+    // Keep remote copies for recovery; never unlink a local namesake.
+    if (image?.startsWith('/uploads/')) {
+      try { fs.unlinkSync(path.join(UPLOADS, path.basename(image))); } catch {}
+    }
+    throw err;
+  }
 }
 const attempts = new Map();
 function checkAttempts(ip) {
@@ -254,7 +273,7 @@ async function handle(req, res) {
     if(user.role!=='superadmin')return json(res,403,{error:'Superadmin access required'});
     if(!/^(home|about|gurukul|updates|gallery|involved|contact)$/.test(b.page||''))fail('Invalid page');
     const clean={text:{},images:{}};
-    for(const type of ['text','images']){const values=b[type];if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).length>500)fail('Invalid page content');for(const [key,value] of Object.entries(values)){if(!/^[0-9.]+$/.test(key)||key.length>150||typeof value!=='string'||value.length>(type==='text'?3000:100))fail('Invalid page content');if(type==='images'&&!/^\/uploads\/[a-f0-9]{32}\.(png|jpg|webp)$/.test(value))fail('Invalid image');clean[type][key]=value}}
+    for(const type of ['text','images']){const values=b[type];if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).length>500)fail('Invalid page content');for(const [key,value] of Object.entries(values)){if(!/^[0-9.]+$/.test(key)||key.length>150||typeof value!=='string'||value.length>(type==='text'?3000:255))fail('Invalid page content');if(type==='images'&&!/^\/uploads\/[a-f0-9]{32}\.(png|jpg|webp)$/.test(value)&&!cloudinary?.isImage(value))fail('Invalid image');clean[type][key]=value}}
     await db.prepare("INSERT INTO site_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run('page_content:'+b.page,JSON.stringify(clean));return json(res,200,{ok:true});
   }
   if (pathname === '/api/site-settings') {
@@ -276,8 +295,10 @@ async function handle(req, res) {
   }
   if (pathname === '/api/hero-card') {
     if (!b.image) fail('Please choose an image.');
+    const images=await cardImages();
+    if(images.length>=30)fail('Maximum 30 images.');
     const image = await saveImage(b.image);
-    const images=await cardImages();if(images.length>=30){fs.unlinkSync(path.join(UPLOADS,path.basename(image)));fail('Maximum 30 images.');}images.push(image);
+    images.push(image);
     await insertWithImage(image, () => db.prepare("INSERT INTO site_settings(key,value) VALUES('hero_card_image',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(images)));
     return json(res, 201, {ok:true});
   }

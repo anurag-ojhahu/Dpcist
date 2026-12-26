@@ -17,7 +17,7 @@ The project combines a public-facing website with an admin portal for managing c
 - **Frontend:** HTML, CSS and browser JavaScript.
 - **Backend:** Node.js HTTP server and JavaScript.
 - **Database:** SQLite for local development; MySQL for hosted deployments.
-- **Images:** Filesystem uploads, validated and processed with Sharp.
+- **Images:** Cloudinary for hosted uploads and local files for development, validated and processed with Sharp.
 - **Notifications:** Nodemailer with Gmail for local use; GoDaddy's email gateway when configured for GoDaddy hosting.
 
 ## Getting started
@@ -69,7 +69,14 @@ Tests use isolated temporary data. MySQL integration and migration tests require
 
 ## Data and notifications
 
-Locally, the default database is `data/trust.db` and images are stored in `uploads/`. In GoDaddy hosting mode, MySQL stores application records and uploaded images are written to `public/assets/uploads/`, with `/uploads/` URLs. Uploaded images are publicly accessible. Database records contain references to images, not the image files themselves. Back up the database and files separately and test restoration; a Git repository is not a backup of runtime data.
+Locally, the default database is `data/trust.db` and images are stored in `uploads/` unless Cloudinary is configured. GoDaddy uses MySQL for records and requires Cloudinary for new photos. Existing `/uploads/` links still read from `DPCIST_UPLOADS_DIR` (default on GoDaddy: `public/assets/uploads/`). Nothing automatically transfers or deletes old photos.
+
+### Hosted photo setup
+
+1. Back up existing photos and database records before a redeploy. Create an Image and Video API account and a dedicated key in Cloudinary Console → Settings → API Keys.
+2. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` as separate server-side secrets in GoDaddy. Keep them out of source control and browser code. No unsigned preset is needed. Keep the same cloud for any environments sharing image records.
+3. Check the startup diagnostic for `"newUploads":"cloudinary"`. This checks configuration presence, not authentication. Test a public, non-sensitive image through Admin and check the Media Library and the website before bulk uploads. Missing or rejected credentials block new hosted photos rather than falling back to local storage.
+4. The website stores public HTTPS image URLs. Sharp makes a WebP copy up to 2400 px on the longest side before uploading. Keep original photos and database backups separately. Removing a website entry does **not** delete the public Cloudinary asset; remove it from the Media Library separately if necessary after checking other references.
 
 Contact messages are saved in the database, and notifications are queued for valid admin and superadmin email addresses. Local Gmail delivery requires `GMAIL_USER` and `GMAIL_APP_PASSWORD` in the environment. On GoDaddy, `DPCIST_EMAIL_ENABLED=1` enables the platform's email gateway instead of Gmail SMTP; enabling it can send previously queued notifications. The gateway determines the sender. Keep credentials out of source control and use a secret manager for hosting.
 

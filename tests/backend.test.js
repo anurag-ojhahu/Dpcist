@@ -11,7 +11,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 test('Node backend preserves existing data and supports admin workflows', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpcist-test-'));
-  fs.copyFileSync(path.join(__dirname,'..','server.js'),path.join(dir,'server.js'));
+  for(const name of ['server.js','cloudinary-storage.js'])fs.copyFileSync(path.join(__dirname,'..',name),path.join(dir,name));
   fs.copyFileSync(path.join(__dirname,'..','db-adapter.js'),path.join(dir,'db-adapter.js'));
   fs.copyFileSync(path.join(__dirname,'..','email-gateway.js'),path.join(dir,'email-gateway.js'));
   fs.mkdirSync(path.join(dir,'data')); fs.mkdirSync(path.join(dir,'uploads')); fs.mkdirSync(path.join(dir,'public'));
@@ -29,7 +29,7 @@ test('Node backend preserves existing data and supports admin workflows', async 
   db.close();
   const port = await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
   const base = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath,[path.join(dir,'server.js')],{env:{...process.env,PORT:String(port),NODE_PATH:path.join(__dirname,'..','node_modules'),GMAIL_USER:'',GMAIL_APP_PASSWORD:'',DPCIST_DATA_DIR:path.join(dir,'data'),DPCIST_UPLOADS_DIR:path.join(dir,'uploads')},stdio:['ignore','pipe','pipe']});
+  const child = spawn(process.execPath,[path.join(dir,'server.js')],{env:{...process.env,CLOUDINARY_CLOUD_NAME:'',CLOUDINARY_API_KEY:'',CLOUDINARY_API_SECRET:'',NODE_ENV:'test',DPCIST_DB:'sqlite',DPCIST_HOSTING:'',PORT:String(port),NODE_PATH:path.join(__dirname,'..','node_modules'),GMAIL_USER:'',GMAIL_APP_PASSWORD:'',DPCIST_DATA_DIR:path.join(dir,'data'),DPCIST_UPLOADS_DIR:path.join(dir,'uploads')},stdio:['ignore','pipe','pipe']});
   let errors='',output=''; child.stderr.on('data',d=>errors+=d);child.stdout.on('data',d=>output+=d);
   const req = async (url,method='GET',data,session,origin=base) => {
     const response=await fetch(base+url,{method,headers:{...(method!=='GET'?{'Origin':origin,'Content-Type':'application/json'}:{}),...(session?{'Cookie':session}:{})},...(data?{body:JSON.stringify(data)}:{})});
