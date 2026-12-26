@@ -31,6 +31,15 @@ if(fs.existsSync(publicDir)&&fs.existsSync(DATA)){
   if(actualData===actualPublic||actualData.startsWith(actualPublic+path.sep))throw Error('DPCIST_DATA_DIR must not resolve inside the public directory');
 }
 fs.mkdirSync(UPLOADS, { recursive: true });
+function uploadStorageDiagnostic(){
+  const source=process.env.DPCIST_UPLOADS_DIR?'DPCIST_UPLOADS_DIR':isGoDaddy?'GoDaddy default':'local default';
+  let exists=false,writable=false;
+  try{exists=fs.statSync(UPLOADS).isDirectory();if(exists){fs.accessSync(UPLOADS,fs.constants.W_OK);writable=true}}catch{}
+  const assets=path.join(ROOT,'public','assets');
+  const relative=path.relative(assets,UPLOADS);
+  const underAssets=relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative));
+  return {path:UPLOADS,source,exists,writable,underPublicAssets:underAssets};
+}
 let db;
 async function cardImages(){const row=await db.prepare("SELECT value FROM site_settings WHERE key='hero_card_image'").get();if(!row?.value)return [];try{const value=JSON.parse(row.value);return Array.isArray(value)?value.filter(x=>typeof x==='string'):[]}catch{return [row.value]}}
 async function aboutImages(){const row=await db.prepare("SELECT value FROM site_settings WHERE key='about_hero_images'").get();if(!row?.value)return [];try{const value=JSON.parse(row.value);return Array.isArray(value)?value.filter(x=>typeof x==='string'):[]}catch{return []}}
@@ -343,7 +352,7 @@ async function main(){
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid PORT');
   const server = http.createServer((req,res) => { handle(req,res).catch(err => { if (res.headersSent) return res.destroy(); if (!err.status) console.error('Request failed:', err.message); json(res,err.status || 500,{error:err.status ? err.message : 'Server error. Please try again.'}); }); });
   server.on('error', err => { console.error('Unable to start server:', err.message); process.exitCode = 1; });
-  server.listen(port, host, () => {console.log(`Open http://localhost:${port} | Admin: http://localhost:${port}/admin`);if(!mailer&&!hostedMail)console.warn('Email notifications are not configured. Contact messages will remain queued.');processNotifications().catch(()=>console.error('Notification processing failed; it will be retried.'));});
+  server.listen(port, host, () => {console.log(`Open http://localhost:${port} | Admin: http://localhost:${port}/admin`);console.log('Upload storage diagnostic:',JSON.stringify(uploadStorageDiagnostic()));if(!mailer&&!hostedMail)console.warn('Email notifications are not configured. Contact messages will remain queued.');processNotifications().catch(()=>console.error('Notification processing failed; it will be retried.'));});
   setInterval(()=>processNotifications().catch(()=>console.error('Notification processing failed; it will be retried.')),30000).unref();
 }
 main().catch(err=>{console.error('Startup failed:',err.message);process.exitCode=1});

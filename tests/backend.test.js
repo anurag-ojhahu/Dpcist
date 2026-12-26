@@ -30,7 +30,7 @@ test('Node backend preserves existing data and supports admin workflows', async 
   const port = await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath,[path.join(dir,'server.js')],{env:{...process.env,PORT:String(port),NODE_PATH:path.join(__dirname,'..','node_modules'),GMAIL_USER:'',GMAIL_APP_PASSWORD:'',DPCIST_DATA_DIR:path.join(dir,'data'),DPCIST_UPLOADS_DIR:path.join(dir,'uploads')},stdio:['ignore','pipe','pipe']});
-  let errors=''; child.stderr.on('data',d=>errors+=d);
+  let errors='',output=''; child.stderr.on('data',d=>errors+=d);child.stdout.on('data',d=>output+=d);
   const req = async (url,method='GET',data,session,origin=base) => {
     const response=await fetch(base+url,{method,headers:{...(method!=='GET'?{'Origin':origin,'Content-Type':'application/json'}:{}),...(session?{'Cookie':session}:{})},...(data?{body:JSON.stringify(data)}:{})});
     const payload=response.headers.get('content-type')?.includes('application/json')?await response.json():await response.arrayBuffer();
@@ -39,6 +39,10 @@ test('Node backend preserves existing data and supports admin workflows', async 
   try {
     let ready=false; for(let i=0;i<100;i++){try{await fetch(base);ready=true;break}catch{await new Promise(r=>setTimeout(r,50));}}
     assert.ok(ready,errors);
+    const diagnosticLine=output.split('\n').find(line=>line.startsWith('Upload storage diagnostic: '));
+    assert.ok(diagnosticLine,'Startup should report upload storage');
+    const diagnostic=JSON.parse(diagnosticLine.slice('Upload storage diagnostic: '.length));
+    assert.equal(diagnostic.path,path.join(dir,'uploads'));assert.equal(diagnostic.source,'DPCIST_UPLOADS_DIR');assert.equal(diagnostic.exists,true);assert.equal(diagnostic.writable,true);assert.equal(diagnostic.underPublicAssets,false);
     assert.equal((await req('/')).status,200);
     const existing = await req('/api/posts'); assert.equal(existing.data[0].title,'Existing photo');
     assert.equal((await req('/uploads/'+oldImage)).status,200);
