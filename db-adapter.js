@@ -1,6 +1,5 @@
 'use strict';
 const path=require('node:path');
-const {DatabaseSync}=require('node:sqlite');
 
 const sqliteSchema=`PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','superadmin')));
@@ -24,6 +23,7 @@ async function openDatabase(dataDir){
   const type=process.env.DPCIST_DB||((process.env.NODE_ENV==='production'||process.env.DPCIST_HOSTING==='godaddy')?'mysql':'sqlite');
   if(type==='sqlite'){
     if(process.env.NODE_ENV==='production')throw Error('Production requires MySQL; refusing to start with an ephemeral local database.');
+    const {DatabaseSync}=require('node:sqlite');
     const db=new DatabaseSync(path.join(dataDir,'trust.db'));db.exec(sqliteSchema);db.kind='sqlite';return db;
   }
   if(type!=='mysql')throw Error('DPCIST_DB must be sqlite or mysql');
