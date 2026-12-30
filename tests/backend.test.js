@@ -88,7 +88,27 @@ test('Node backend preserves existing data and supports admin workflows', async 
     assert.match(fetched.headers.get('content-disposition'),/attachment.*Admission\.pdf/);
     assert.deepEqual(Buffer.from(await fetched.arrayBuffer()),Buffer.from(document.data,'base64'));
     const word={name:'new.docx',data:Buffer.from('PK\x03\x04[Content_Types].xml word/document.xml').toString('base64')};
-    assert.equal((await save(news,{...draft,file:word})).status,400);
+    const jpeg=await require('sharp')(png).jpeg().toBuffer();
+    const doc=Buffer.concat([Buffer.from('d0cf11e0a1b11ae1','hex'),Buffer.from('WordDocument','utf16le')]);
+    for(const path of [news,forms]){
+      for(const [ext,bytes,mime] of [
+        ['doc',doc,'application/msword'],['docx',Buffer.from(word.data,'base64'),'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+        ['png',png,'image/png'],['jpg',jpeg,'image/jpeg'],['jpeg',jpeg,'image/jpeg']
+      ]){
+        const file={name:'Test.'+ext.toUpperCase(),data:bytes.toString('base64')};
+        const created=await save(path,{...draft,file,published:true});
+        assert.equal(created.status,201);
+        const url=path+'/'+created.data.id;
+        const response=await fetch(base+url+'/download');
+        assert.equal(response.headers.get('content-type').split(';')[0],mime);
+        assert.ok(response.headers.get('content-disposition').includes('Admission.'+ext));
+        assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+        await req(url,'DELETE',null,session);
+      }
+      for(const name of ['bad.jpg','bad.exe']){
+        assert.equal((await save(path,{...draft,file:{name,data:png.toString('base64')}})).status,400);
+      }
+    }
     await save(edit,{...await latest(forms),published:true,file:word,title:'Revised'});
     assert.deepEqual(Buffer.from((await req(download)).data),Buffer.from(word.data,'base64'));
     await save(edit,{...await latest(forms),published:false});

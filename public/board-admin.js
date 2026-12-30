@@ -12,7 +12,7 @@
     panel.innerHTML='<h2>'+title+'</h2><p>All dates and times are in India Standard Time (IST).</p>'+
       '<form><h3></h3><label>Title<input name="headline" required maxlength="150"></label>'+
       '<label>Description<textarea name="details" maxlength="5000" rows="4"></textarea></label>'+
-      '<label>'+(news?'Notice (optional PDF)':'Form (PDF, DOC or DOCX)')+' · up to 3 MB<input type="file" name="document" accept="'+(news?'.pdf':'.pdf,.doc,.docx')+'"></label>'+
+      '<label>'+(news?'Notice (optional)':'Form')+' · PDF, DOC, DOCX, PNG, JPG or JPEG · up to 3 MB<input type="file" name="document" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"></label>'+
       '<span class="current-file"></span>'+
       (news?'<label>Photograph (optional, up to 20 MB)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><div class="current-photo"></div>':'')+
       '<div class="board-dates"><label>Publish from (blank = now)<input type="datetime-local" name="starts"></label>'+

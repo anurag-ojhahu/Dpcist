@@ -1,19 +1,31 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
+const sharp=require('sharp');
 const formats={
+  png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',
   pdf:'application/pdf',
   doc:'application/msword',
   docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 };
 function reject(message,status=400){throw Object.assign(Error(message),{status})}
-function documentFile(file,kind){
+async function documentFile(file){
   if(typeof file?.data!=='string'||file.data.length>4000000)reject('Choose a document up to 3 MB.');
   const bytes=Buffer.from(file.data,'base64');
   const ext=String(file.name).split('.').pop().toLowerCase();
-  const valid=ext==='pdf' ? bytes.subarray(0,5).toString()==='%PDF-' && bytes.subarray(-1024).includes('%%EOF') :
-    kind==='forms' && (ext==='docx' ? bytes.length>=4 && bytes.readUInt32BE(0)===0x504b0304 && bytes.includes('word/document.xml') && bytes.includes('[Content_Types].xml') && !bytes.includes('vbaProject.bin') :
+  let valid=false;
+  if(['png','jpg','jpeg'].includes(ext)){
+    try{
+      const image=sharp(bytes,{limitInputPixels:40000000,failOn:'error'});
+      const {format}=await image.metadata();
+      if(format===(ext==='jpg'?'jpeg':ext)){
+        await image.resize(1,1).raw().toBuffer();
+        valid=true;
+      }
+    }catch{ /* Reject unreadable images below. */ }
+  }else valid=ext==='pdf' ? bytes.subarray(0,5).toString()==='%PDF-' && bytes.subarray(-1024).includes('%%EOF') :
+    (ext==='docx' ? bytes.length>=4 && bytes.readUInt32BE(0)===0x504b0304 && bytes.includes('word/document.xml') && bytes.includes('[Content_Types].xml') && !bytes.includes('vbaProject.bin') :
     ext==='doc' && bytes.subarray(0,8).equals(Buffer.from('d0cf11e0a1b11ae1','hex')) && bytes.includes(Buffer.from('WordDocument','utf16le')));
-  if(!valid||bytes.toString('base64')!==file.data)reject('Invalid document. Choose a PDF'+(kind==='forms'?' or Word file.':'.'));
+  if(!valid||bytes.toString('base64')!==file.data)reject('Choose a valid PDF, DOC, DOCX, PNG, JPG or JPEG file.');
   return {ext,bytes};
 }
 const columns='id,kind,title,details,photo,ext,starts,ends,published,revision';
@@ -66,7 +78,7 @@ async function board(req,res,pathname,{db,currentUser,sameOrigin,body,saveImage,
   const validDate=n=>Number.isSafeInteger(n)&&n>0&&n<253402300800000;
   if(!validDate(starts)||(ends!==null&&(!validDate(ends)||ends<=starts)))reject('The end time must be after publication.');
   if(b.image&&kind!=='news')reject('Only news supports photographs.');
-  const file=b.file?documentFile(b.file,kind):null;
+  const file=b.file?await documentFile(b.file):null;
   const ext=file?.ext||(b.removeFile?null:old?.ext||null);
   if(kind==='forms'&&!ext)reject('Choose a form to download.');
   if(old&&b.revision!==old.revision)reject('This entry changed. Reload before editing.',409);

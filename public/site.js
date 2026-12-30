@@ -6,7 +6,7 @@ function isSitePhoto(src) {
     /^https:\/\/res\.cloudinary\.com\/[a-zA-Z0-9_-]+\/image\/upload\/v[0-9]+\/dpcist\/[a-f0-9]{32}\.webp$/.test(src));
 }
 {const style=document.createElement('link');style.rel='stylesheet';style.href='/visual-refinements.css';document.head.append(style);
-const link=document.createElement('link');link.rel='stylesheet';link.href='/board.css?v=flash2';document.head.append(link);
+const link=document.createElement('link');link.rel='stylesheet';link.href='/board.css?v=flash3';document.head.append(link);
 const boardScript=document.createElement('script');boardScript.src='/board.js?v=flash2';document.head.append(boardScript)}
 const links=[['home','Home','/'],['about','About us','/about.html'],['gurukul','Gurukul','/gurukul.html'],['updates','Updates','/updates.html'],['gallery','Gallery','/gallery.html'],['involved','Get involved','/involved.html']];
 $('#site-header').innerHTML=`<div class="topline"><span>INDIGENOUS HERITAGE · EDUCATION · COMMUNITY</span><span>ARUNACHAL PRADESH, INDIA</span></div><header class="header"><a class="brand" href="/"><img src="/trust-logo.png" alt="DPCIST trust logo"><span><strong>DPCIST</strong><small>DONYI POLO CENTRE FOR<br>INDIGENOUS SUSTAINABLE TRUST</small></span></a><button class="menu-toggle" aria-expanded="false" aria-controls="nav">Menu <span aria-hidden="true">☰</span></button><nav id="nav" aria-label="Main navigation">${links.map(([id,label,url])=>`<a href="${url}" ${page===id?'aria-current="page"':''}>${label}</a>`).join('')}<a class="nav-cta" href="/contact.html">Contact us <span>↗</span></a></nav><a class="header-gurukul-logo" href="/gurukul.html" aria-label="Visit the Gurukul page"><img src="/gurukul-logo.png" alt="Nyubu Nyvgam Yerko Girls Gurukul logo"></a></header>`;
