@@ -168,6 +168,7 @@ function checkAttempts(ip) {
 const cookieSecure = (isGoDaddy || process.env.SECURE_COOKIE === '1') ? '; Secure' : '';
 async function handle(req, res) {
   const pathname = new URL(req.url, 'http://localhost').pathname;
+  if(pathname.startsWith('/api/board/'))return require('./board').board(req,res,pathname,{db,currentUser,sameOrigin,body,saveImage,json,headers});
   if (req.method === 'GET') {
     if (pathname === '/api/posts') return json(res, 200, await db.prepare('SELECT * FROM posts ORDER BY id DESC').all());
     if (pathname === '/api/hero') return json(res, 200, await db.prepare('SELECT * FROM hero_images ORDER BY id DESC').all());

@@ -3,7 +3,7 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 const url=process.env.DPCIST_TEST_MYSQL_URL;
 if(url){const u=new URL(url);if(!['127.0.0.1','localhost'].includes(u.hostname)||!/^\/dpcist_test(?:_|$)/.test(u.pathname))throw Error('MySQL tests require a disposable local dpcist_test database')}
 test('MySQL backend supports the complete admin and publishing workflow',{skip:!url},async()=>{
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'dpcist-mysql-test-'));for(const name of ['server.js','db-adapter.js','email-gateway.js','cloudinary-storage.js'])fs.copyFileSync(path.join(__dirname,'..',name),path.join(root,name));fs.mkdirSync(path.join(root,'public'));fs.writeFileSync(path.join(root,'public','index.html'),'test');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'dpcist-mysql-test-'));for(const name of ['server.js','db-adapter.js','email-gateway.js','cloudinary-storage.js','board.js'])fs.copyFileSync(path.join(__dirname,'..',name),path.join(root,name));fs.mkdirSync(path.join(root,'public'));fs.writeFileSync(path.join(root,'public','index.html'),'test');
   const port=await new Promise(resolve=>{const s=net.createServer().listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p))})});
   const base=`http://127.0.0.1:${port}`,child=spawn(process.execPath,[path.join(root,'server.js')],{env:{...process.env,CLOUDINARY_CLOUD_NAME:'',CLOUDINARY_API_KEY:'',CLOUDINARY_API_SECRET:'',DPCIST_HOSTING:'',PORT:String(port),NODE_PATH:path.join(__dirname,'..','node_modules'),NODE_ENV:'test',DPCIST_DB:'mysql',MYSQL_URL:url,GMAIL_USER:'',GMAIL_APP_PASSWORD:'',DPCIST_DATA_DIR:'',DPCIST_UPLOADS_DIR:''},stdio:['ignore','pipe','pipe']});let errors='';child.stderr.on('data',d=>errors+=d);
   let conn;
