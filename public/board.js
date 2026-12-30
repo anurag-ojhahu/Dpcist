@@ -4,7 +4,12 @@
   const target=document.querySelector('#board-list');
   const bar=document.createElement('aside');
   bar.className='flash-strip';bar.hidden=true;bar.setAttribute('aria-label','Flash news');
-  document.querySelector('#site-header').after(bar);
+  const header=document.querySelector('#site-header');
+  header.append(bar);
+  function measureHeader(){
+    document.documentElement.style.setProperty('--sticky-offset',Math.ceil(header.getBoundingClientRect().height)+12+'px');
+  }
+  new ResizeObserver(measureHeader).observe(header);
   async function list(kind){
     const res=await fetch('/api/board/'+kind,{cache:'no-store'});
     if(!res.ok)throw Error();
@@ -22,6 +27,7 @@
       ticker.title=rows[i].title;
     }
     show();
+    measureHeader();
     if(btn){
       const label=()=>{btn.textContent=paused?'Play':'Pause'};
       label();btn.onclick=()=>{paused=!paused;label()};
@@ -38,11 +44,23 @@
       const expired=r.status==='Expired';
       const image=isSitePhoto(r.photo)?'<a href="'+encode(r.photo)+'"><img alt="'+encode(r.title)+'" src="'+encode(r.photo)+'" loading="lazy"></a>':'';
       const download=r.ext&&!expired?'<a class="board-download" download href="/api/board/'+kind+'/'+r.id+'/download">Download '+encode(r.ext.toUpperCase())+' ↓</a>':'';
-      return '<article id="item-'+r.id+'" class="board-row">'+image+'<div><small>'+ (expired?'Archived · ':'')+date(r.starts)+' IST</small><h2>'+encode(r.title)+'</h2><p>'+encode(r.details)+'</p>'+
+      return '<article id="item-'+r.id+'" class="board-row">'+image+'<div><small>'+ (expired?'Archived · ':'')+date(r.starts)+' IST</small><h2>'+ (kind==='news'&&page==='updates'?'<a href="/news.html#item-'+r.id+'">'+encode(r.title)+'</a>':encode(r.title))+'</h2><p>'+encode(r.details)+'</p>'+
         (r.ends&&!expired?'<b>'+(kind==='forms'?'Submit by ':'Until ')+date(r.ends)+' IST</b>':'')+'</div>'+download+'</article>';
     }).join('')||'<p class="empty">'+(kind==='forms'?'No forms are available right now.':'No announcements yet.')+'</p>';
     if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }
-  list('news').then(strip).catch(()=>{});
-  if(target)list(target.dataset.kind==='news'?'news?archive=1':'forms').then(render).catch(()=>{target.textContent='Unable to load this list. Please refresh the page.'});
+  const updates=document.querySelector('#flash-updates');
+  list('news').then(rows=>{
+    strip(rows);
+    if(updates && rows.length){
+      updates.hidden=false;
+      render(rows);
+    }
+  }).catch(()=>{
+    if(updates){
+      updates.hidden=false;
+      target.textContent='News could not be loaded. Please refresh the page.';
+    }
+  });
+  if(target&&!updates)list(target.dataset.kind==='news'?'news?archive=1':'forms').then(render).catch(()=>{target.textContent='Unable to load this list. Please refresh the page.'});
 })();

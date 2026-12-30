@@ -1,6 +1,17 @@
-.flash-strip{display:flex;gap:20px;align-items:center;padding:12px 6%;background:#163f32;color:white;font-size:15px;overflow:hidden}
-.flash-strip strong{font:700 12px 'DM Sans',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#ffda83;white-space:nowrap}
-.flash-strip a{color:white;text-decoration:none}
+.public-site main [id],.public-site main #flash-updates{scroll-margin-top:var(--sticky-offset,170px)}
+.flash-strip{display:flex;gap:20px;align-items:center;padding:14px 6%;background:#fff3cf;color:#173d30;font-size:clamp(16px,1.4vw,21px);border-bottom:2px solid #e2bb58;overflow:hidden}
+.flash-strip strong{font:700 12px 'DM Sans',sans-serif;letter-spacing:.1em;text-transform:uppercase;display:inline-flex;align-items:center;gap:9px;background:#8b2c20;color:white;border-radius:5px;padding:10px 14px;white-space:nowrap}
+.flash-strip strong:before{content:'';width:8px;height:8px;border-radius:50%;background:#ffdc80}
+.flash-strip a{color:#173d30;text-decoration:none;font-weight:700}
+#flash-updates{margin-bottom:52px;scroll-margin-top:155px}
+.flash-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:3px solid #d9ab45;padding-bottom:14px}
+.public-site #flash-heading{margin:0;font-size:clamp(28px,3vw,40px);color:#8b2c20}
+.flash-heading a{color:#23513e;font-size:14px;font-weight:700}
+#flash-updates .board-row{background:#fff9e9;padding:24px;border-bottom:1px solid #ead6a8}
+#flash-updates .board-row h2 a{color:#184332}
+#flash-updates .board-row h2 a:hover{text-decoration:underline}
+.public-site[data-page="updates"] .page-hero>div{padding-block:36px}
+.public-site[data-page="updates"] .page-hero+.section{padding-top:36px}
 .flash-strip .ticker{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .flash-strip a:hover{text-decoration:underline}
 .flash-strip button,.board-actions button:not(.button){font:inherit;background:none;color:inherit;border:1px solid #91ac99;padding:7px 12px;cursor:pointer;border-radius:5px}
@@ -22,7 +33,7 @@
 @media(min-width:1101px) and (max-width:1290px){.public-site #site-header .brand small{display:none}.public-site #site-header nav{gap:12px}}
 @media(max-width:760px){
 .flash-strip{padding:10px 4%;gap:8px;flex-wrap:wrap}
-.flash-strip .ticker{order:4;flex-basis:100%}
+.flash-strip .ticker{order:4;flex-basis:100%;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
 .flash-strip strong{margin-right:auto}
 .board-row,.entries article,.board-dates{flex-direction:column;align-items:stretch;gap:12px}
 .board-row img{width:100%;max-height:280px}
