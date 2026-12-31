@@ -11,7 +11,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 test('Node backend preserves existing data and supports admin workflows', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpcist-test-'));
-  for(const name of ['server.js','cloudinary-storage.js','board.js'])fs.copyFileSync(path.join(__dirname,'..',name),path.join(dir,name));
+  for(const name of ['server.js','cloudinary-storage.js','board.js','word-preview.js'])fs.copyFileSync(path.join(__dirname,'..',name),path.join(dir,name));
   fs.copyFileSync(path.join(__dirname,'..','db-adapter.js'),path.join(dir,'db-adapter.js'));
   fs.copyFileSync(path.join(__dirname,'..','email-gateway.js'),path.join(dir,'email-gateway.js'));
   fs.mkdirSync(path.join(dir,'data')); fs.mkdirSync(path.join(dir,'uploads')); fs.mkdirSync(path.join(dir,'public'));
@@ -76,6 +76,7 @@ test('Node backend preserves existing data and supports admin workflows', async 
     const edit=forms+'/'+formId,download=edit+'/download';
     assert.equal((await req(download)).status,404);
     assert.equal((await req(forms)).data.length,0);
+    assert.equal((await req(edit+'/view')).status,404);
     const first=await latest(forms);
     assert.equal(first.status,'Draft');
     assert.equal((await save(edit,{...first,published:true,starts:Date.now()+60000})).status,200);
@@ -84,6 +85,9 @@ test('Node backend preserves existing data and supports admin workflows', async 
     assert.equal((await save(edit,{...first,published:true})).status,409);
     await save(edit,{...await latest(forms),published:true,starts:Date.now()-10000});
     assert.equal((await req(forms)).data.length,1);
+    const viewed=await fetch(base+edit+'/view');
+    assert.match(viewed.headers.get('content-disposition'),/^inline/);
+    assert.deepEqual(Buffer.from(await viewed.arrayBuffer()),Buffer.from(document.data,'base64'));
     const fetched=await fetch(base+download);
     assert.match(fetched.headers.get('content-disposition'),/attachment.*Admission\.pdf/);
     assert.deepEqual(Buffer.from(await fetched.arrayBuffer()),Buffer.from(document.data,'base64'));
@@ -99,6 +103,13 @@ test('Node backend preserves existing data and supports admin workflows', async 
         const created=await save(path,{...draft,file,published:true});
         assert.equal(created.status,201);
         const url=path+'/'+created.data.id;
+        const preview=await fetch(base+url+'/view');
+        if(ext.startsWith('doc')){
+          assert.match(await preview.text(),/Download DOC/);
+        }else{
+          assert.match(preview.headers.get('content-disposition'),/^inline/);
+          assert.deepEqual(Buffer.from(await preview.arrayBuffer()),bytes);
+        }
         const response=await fetch(base+url+'/download');
         assert.equal(response.headers.get('content-type').split(';')[0],mime);
         assert.ok(response.headers.get('content-disposition').includes('Admission.'+ext));

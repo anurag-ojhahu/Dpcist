@@ -1,6 +1,10 @@
 (()=>{
   const format=t=>t?new Date(t+19800000).toISOString().slice(0,16):'';
-  const instant=value=>value?Date.parse(value+':00+05:30'):null;
+  function instant(date,time,label){
+    if(!date&&!time)return null;
+    if(!date||!time)throw Error('Choose both a date and a time for '+label+', or clear both.');
+    return Date.parse(date+'T'+time+':00+05:30');
+  }
   const fileData=async file=>file?.size?readImage(file):null;
   for(const kind of ['news','forms']){
     const news=kind==='news', title=news?'Flash News':'Downloads';
@@ -15,8 +19,8 @@
       '<label>'+(news?'Notice (optional)':'Form')+' · PDF, DOC, DOCX, PNG, JPG or JPEG · up to 3 MB<input type="file" name="document" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"></label>'+
       '<span class="current-file"></span>'+
       (news?'<label>Photograph (optional, up to 20 MB)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><div class="current-photo"></div>':'')+
-      '<div class="board-dates"><label>Publish from (blank = now)<input type="datetime-local" name="starts"></label>'+
-      '<label>'+(news?'Expire at':'Submission deadline')+' (optional)<input type="datetime-local" name="ends"></label></div>'+
+      '<div class="board-dates"><label>Publish date (blank = now)<input type="date" name="starts"></label><label>Publish time (IST)<input type="time" name="startTime"></label></div>'+
+      '<div class="board-dates"><label>'+(news?'Expiry date':'Submission deadline')+' (optional)<input type="date" name="ends"></label><label>End time (IST)<input type="time" name="endTime"></label></div>'+
       '<label>Visibility<select name="visibility"><option value="draft">Draft — hidden</option><option value="live">Publish on schedule</option></select></label>'+
       '<div class="board-actions"><button class="button dark" type="submit">Save</button><button type="reset">Cancel</button></div></form>'+
       '<p role="status"></p><div class="entries"></div>';
@@ -33,7 +37,8 @@
         f.photo.value='';
         form.querySelector('.current-photo').innerHTML=row?.photo?'<img width="120" src="'+esc(row.photo)+'" alt="Current photo"><label><input type="checkbox" name="removePhoto"> Remove photo</label>':'';
       }
-      f.starts.value=format(row?.starts);f.ends.value=format(row?.ends);
+      [f.starts.value,f.startTime.value='']=format(row?.starts).split('T');
+      [f.ends.value,f.endTime.value='']=format(row?.ends).split('T');
       f.visibility.value=row?.published?'live':'draft';
     }
     edit(null);
@@ -53,15 +58,19 @@
       finally{busy=false;buttons.forEach(b=>b.disabled=false)}
     }
     tab.addEventListener('click',()=>load().catch(e=>report(e.message)));
+    form.oninput=()=>report('');
     form.onsubmit=e=>{
       e.preventDefault();
       run(async()=>{
         const doc=f.document.files[0],photo=f.photo?.files[0];
         if(doc?.size>3000000||doc?.size===0)throw Error('Choose a non-empty document up to 3 MB.');
         if(photo?.size>20000000)throw Error('Choose a photo up to 20 MB.');
-        const starts=f.starts.value===format(current?.starts)?current?.starts:instant(f.starts.value);
-        if(f.visibility.value==='live'&&f.ends.value&&instant(f.ends.value)<=Date.now())throw Error('Choose a future end time to publish.');
-        await post(url(current),{title:f.headline.value,details:f.details.value,starts,ends:instant(f.ends.value),
+        const start=instant(f.starts.value,f.startTime.value,'publication');
+        const starts=start && format(start)===format(current?.starts)?current.starts:start;
+        const ends=instant(f.ends.value,f.endTime.value,'the deadline');
+        if(ends && ends<=(starts??Date.now()))throw Error('The end time must be after publication.');
+        if(f.visibility.value==='live'&&ends&&ends<=Date.now())throw Error('Choose a future end time to publish.');
+        await post(url(current),{title:f.headline.value,details:f.details.value,starts,ends,
           published:f.visibility.value==='live',revision:current?.revision,
           file:doc?{name:doc.name,data:await fileData(doc)}:null,image:await fileData(photo),
           removePhoto:f.removePhoto?.checked,removeFile:f.removeFile?.checked});

@@ -23,6 +23,9 @@
 .public-site .section .board-row h2{font-size:clamp(24px,3vw,36px);margin:8px 0}
 .board-row p{white-space:pre-wrap;margin:6px 0}
 .board-row small,.entries small{display:block;color:#52695a;font-size:14px}
+.board-files{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-start}
+.board-view{color:#20503b;border:1px solid #20503b;padding:13px 19px;border-radius:28px;font-weight:700}
+.board-view:hover{background:#e3eee6}
 .board-download{display:inline-block;background:#20503b;color:#fff;padding:14px 20px;border-radius:28px;font-weight:700}
 .board-dates,.board-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .board-dates label{flex:1;min-width:0}

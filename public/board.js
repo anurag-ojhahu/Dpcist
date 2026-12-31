@@ -43,7 +43,7 @@
     target.innerHTML=rows.map(r=>{
       const expired=r.status==='Expired';
       const image=isSitePhoto(r.photo)?'<a href="'+encode(r.photo)+'"><img alt="'+encode(r.title)+'" src="'+encode(r.photo)+'" loading="lazy"></a>':'';
-      const download=r.ext&&!expired?'<a class="board-download" download href="/api/board/'+kind+'/'+r.id+'/download">Download '+encode(r.ext.toUpperCase())+' ↓</a>':'';
+      const download=r.ext&&!expired?'<span class="board-files"><a class="board-view" target="_blank" rel="noopener" href="/api/board/'+kind+'/'+r.id+'/view">View '+encode(r.ext.toUpperCase())+' ↗</a><a class="board-download" download href="/api/board/'+kind+'/'+r.id+'/download">Download '+encode(r.ext.toUpperCase())+' ↓</a></span>':'';
       return '<article id="item-'+r.id+'" class="board-row">'+image+'<div><small>'+ (expired?'Archived · ':'')+date(r.starts)+' IST</small><h2>'+ (kind==='news'&&page==='updates'?'<a href="/news.html#item-'+r.id+'">'+encode(r.title)+'</a>':encode(r.title))+'</h2><p>'+encode(r.details)+'</p>'+
         (r.ends&&!expired?'<b>'+(kind==='forms'?'Submit by ':'Until ')+date(r.ends)+' IST</b>':'')+'</div>'+download+'</article>';
     }).join('')||'<p class="empty">'+(kind==='forms'?'No forms are available right now.':'No announcements yet.')+'</p>';

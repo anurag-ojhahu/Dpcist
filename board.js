@@ -36,19 +36,21 @@ function status(row,now){
   return 'Published';
 }
 async function board(req,res,pathname,{db,currentUser,sameOrigin,body,saveImage,json,headers}){
-  const route=/^\/api\/board\/(news|forms)(?:\/([a-f0-9-]{36})(\/download)?)?$/.exec(pathname);
+  const route=/^\/api\/board\/(news|forms)(?:\/([a-f0-9-]{36})(\/(?:download|view))?)?$/.exec(pathname);
   if(!route)reject('Not found',404);
-  const [,kind,id,download]=route;
+  const [,kind,id,action]=route;
   const now=Date.now();
   const reply=(value,code=200)=>json(res,code,value);
-  if(req.method==='GET' && download){
+  if(req.method==='GET' && action){
     const row=await db.prepare('SELECT title,ext,document_bytes FROM bulletin WHERE kind=? AND id=? AND published=1 AND starts<=? AND (ends IS NULL OR ends>?)').get(kind,id,now,now);
     if(!row?.ext)reject('Download unavailable.',404);
+    const view=action==='/view';
+    if(view && ['doc','docx'].includes(row.ext))return require('./word-preview')(res,headers,row);
     const filename=(row.title.replace(/[^a-z0-9]+/gi,'-').slice(0,80)||kind)+'.'+row.ext;
-    headers(res,200,formats[row.ext],{'Content-Disposition':'attachment; filename="'+filename+'"','Content-Length':row.document_bytes.length,'Content-Security-Policy':"default-src 'none'; sandbox"});
+    headers(res,200,formats[row.ext],{'Content-Disposition':(view?'inline':'attachment')+'; filename="'+filename+'"','Content-Length':row.document_bytes.length,'Content-Security-Policy':view?"default-src 'none'; object-src 'self'":"default-src 'none'; sandbox"});
     return res.end(Buffer.from(row.document_bytes));
   }
-  if(download)reject('Method not allowed',405);
+  if(action)reject('Method not allowed',405);
   if(req.method==='GET'&&!id){
     const query=new URL(req.url,'http://localhost').searchParams;
     const admin=query.has('admin');

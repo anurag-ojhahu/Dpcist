@@ -17,6 +17,7 @@
   "dependencies": {
     "mysql2": "^3.27.0",
     "nodemailer": "^10.6.7",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "word-extractor": "^1.0.4"
   }
 }
